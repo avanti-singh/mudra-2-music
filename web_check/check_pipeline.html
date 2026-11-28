@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pipeline check</title>
+<!--
+  Local-only test (needs dataset/, which is never published).
+  Serve the project folder, e.g. python3 -m http.server 8765, then open
+  http://localhost:8765/web_check/check_pipeline.html
+
+  For each row in check_rows.json it runs MediaPipe for Web on the original
+  frame and checks that:
+    1. the JS landmarks are close to Python's,
+    2. the JS prediction matches Python's,
+    3. a left-right flipped frame (like a raw webcam frame) comes out as the
+       other hand, and mirroring it back gives the same prediction.
+-->
+<pre id="out">running…</pre>
+<script type="module">
+import { normalize, predict } from "../docs/classifier.js";
+const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3";
+const { FilesetResolver, HandLandmarker } = await import(`${MP}/vision_bundle.mjs`);
+const files = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
+const lm = await HandLandmarker.createFromOptions(files, {
+  baseOptions: { modelAssetPath: "../docs/assets/hand_landmarker.task" },
+  runningMode: "IMAGE", numHands: 1,
+  minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3, // as in extract_landmarks.py
+});
+const model = await fetch("../docs/assets/model.json").then((r) => r.json());
+const rows = await fetch("check_rows.json").then((r) => r.json());
+const top = (p) => model.classes[p.indexOf(Math.max(...p))];
+
+const lines = [];
+let n = 0, sameTop = 0, sameAsLabel = 0, flipOk = 0, flipHand = 0, maxDist = 0;
+for (const r of rows) {
+  const img = new Image();
+  img.src = "../" + r.file;
+  await img.decode();
+  const c = new OffscreenCanvas(img.width, img.height);
+  const g = c.getContext("2d");
+
+  g.drawImage(img, 0, 0);
+  const a = lm.detect(c);
+  g.setTransform(-1, 0, 0, 1, img.width, 0); // flip left to right
+  g.drawImage(img, 0, 0);
+  const b = lm.detect(c);
+  if (!a.landmarks.length) { lines.push(`${r.file}: no hand found`); continue; }
+  n++;
+
+  const pts = a.landmarks[0];
+  const dist = Math.max(...pts.map((p, i) => Math.hypot(p.x - r.landmarks[i][0], p.y - r.landmarks[i][1])));
+  maxDist = Math.max(maxDist, dist);
+  const js = top(predict(model, normalize(pts, img.width, img.height)));
+  const py = top(r.proba);
+  sameTop += js === py;
+  sameAsLabel += js === r.label;
+
+  let flipNote = "flip: no hand";
+  if (b.landmarks.length) {
+    const hand = b.handedness[0][0].categoryName;
+    flipHand += hand !== a.handedness[0][0].categoryName;
+    // what app.js does: if the hand reads as "Right", mirror it back
+    const mirrored = top(predict(model, normalize(b.landmarks[0], img.width, img.height, hand === "Right")));
+    flipOk += mirrored === js;
+    flipNote = `flip: ${hand}, mirrored back -> ${mirrored}`;
+  }
+  lines.push(`${r.label.padEnd(13)} py ${py.padEnd(13)} js ${js.padEnd(13)} hand ${a.handedness[0][0].categoryName.padEnd(6)} max landmark diff ${dist.toFixed(4)}  ${flipNote}`);
+}
+const summary = {
+  frames: rows.length, handsFound: n, jsMatchesPython: sameTop, jsMatchesLabel: sameAsLabel,
+  flippedSwapsHandedness: flipHand, flippedThenMirroredMatches: flipOk, maxLandmarkDiff: +maxDist.toFixed(4),
+};
+document.getElementById("out").textContent = JSON.stringify(summary, null, 1) + "\n\n" + lines.join("\n");
+window.summary = summary;
+</script>
