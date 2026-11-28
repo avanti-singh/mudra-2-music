@@ -52,7 +52,7 @@ node --experimental-default-type=module web_check/check_classifier.mjs
 ```
 and open http://localhost:8765/web_check/check_pipeline.html, which runs the real browser pipeline on frames from `dataset/` (local only).
 
-Mudra names, meanings and notes live in `docs/mudras.js`.
+Mudra names, meanings and notes live in `docs/mudras.js`. The photos in the Mudras section are frames from my clips, picked in `export_photos.py` (change a file name there and rerun it to use a different frame).
 
 ### Resources
 https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer#image_4

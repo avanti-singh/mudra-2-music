@@ -26,14 +26,14 @@ const [model, stats] = await Promise.all([
 let shown = 0;
 
 $("thumbs").innerHTML = MUDRAS.map((m, i) =>
-  `<button type="button" data-i="${i}" aria-label="${esc(m.name)}">${handSVG(stats[m.id].hand)}</button>`).join("");
+  `<button type="button" data-i="${i}" aria-label="${esc(m.name)}"><img src="assets/mudras/${m.id}-thumb.jpg" alt="" width="144" height="144"></button>`).join("");
 $("intro-hand").innerHTML = handSVG(stats.pataka.hand, { label: "A drawing of the Pataka mudra" });
 
 function showMudra(i) {
   shown = (i + MUDRAS.length) % MUDRAS.length;
   const m = MUDRAS[shown];
   const s = stats[m.id];
-  $("blob").innerHTML = handSVG(s.hand, { label: `A drawing of the ${m.name} mudra` });
+  $("blob").innerHTML = `<img src="assets/mudras/${m.id}.jpg" alt="Avanti's hand holding the ${esc(m.name)} mudra" width="720" height="720">`;
   $("carousel-name").textContent = m.name;
   for (const b of $("thumbs").children) b.setAttribute("aria-current", b.dataset.i == shown);
 
@@ -74,6 +74,7 @@ $("mudra-info").addEventListener("click", (e) => {
   if (b) playNote(b.dataset.note);
 });
 showMudra(0);
+for (const m of MUDRAS) new Image().src = `assets/mudras/${m.id}.jpg`;
 
 // ---------------------------------------------------------------- controls
 
