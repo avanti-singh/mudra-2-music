@@ -280,6 +280,9 @@ function setActive(id) {
   if (!m) return;
 
   $("mudra-name").textContent = m.name;
+  // the first mudra replaces the grey placeholders with solid text
+  $("mudra-name").classList.remove("placeholder");
+  $("mudra-audio").classList.remove("placeholder");
   $("mudra-translation").textContent = m.translation;
   $("mudra-meaning").textContent = m.meaning;
   lastNoteText = `${m.swara} (${m.note.replace(/\d/, "")})`;
