@@ -33,26 +33,3 @@ export function handSVG(points, { mirror = true, label = "" } = {}) {
     <polygon class="palm" points="${palm}"/>
     <g class="bones">${bones}</g><g class="joints">${joints}</g></svg>`;
 }
-
-// Draw live landmarks on a canvas. `points` are MediaPipe's 0-1 coordinates.
-export function drawHand(ctx, points, { mirror, color = "#2b2522", accent = "#ee8c86" }) {
-  const { width: W, height: H } = ctx.canvas;
-  const p = points.map((q) => [(mirror ? 1 - q.x : q.x) * W, q.y * H]);
-  const unit = Math.hypot(p[9][0] - p[0][0], p[9][1] - p[0][1]); // hand size on screen
-  ctx.lineCap = "round";
-  ctx.fillStyle = "rgba(255, 248, 236, 0.35)";
-  ctx.beginPath();
-  PALM.forEach((i, n) => (n ? ctx.lineTo(...p[i]) : ctx.moveTo(...p[i])));
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
-  ctx.lineWidth = Math.max(2, unit * 0.06);
-  ctx.beginPath();
-  for (const [a, b] of BONES) { ctx.moveTo(...p[a]); ctx.lineTo(...p[b]); }
-  ctx.stroke();
-  p.forEach(([x, y], i) => {
-    ctx.fillStyle = TIPS.includes(i) ? accent : color;
-    ctx.beginPath();
-    ctx.arc(x, y, Math.max(2.5, unit * (TIPS.includes(i) ? 0.075 : 0.045)), 0, Math.PI * 2);
-    ctx.fill();
-  });
-}

@@ -50,34 +50,64 @@ camera → 21 hand points → 93 numbers → logistic regression → mudra → n
 
 ## Results
 
-The model is tested on session C, a recording session it never trained on. It gets **89% of frames right** (1,132 test frames), up from 78% for the first version.
+The model is tested on session C, a recording session it never trained on. It gets **92% of frames right** (1,132 test frames), up from 78% for the first version. All three versions are trained on exactly the same recordings.
 
-| Class | Version 1 | Version 2 | Version 2 most often mistakes it for |
-|---|---|---|---|
-| Suchi | 95% | 99% | Tamrachuda |
-| Mukula | 90% | 98% | Pataka |
-| Shikhara | 90% | 94% | Mrigashirsha |
-| Pataka | 83% | 94% | none |
-| Mrigashirsha | 88% | 93% | none |
-| Tripataka | 82% | 87% | Pataka |
-| Mushti | 42% | 87% | Mukula |
-| none | 66% | 75% | Mukula |
-| Tamrachuda | 68% | 73% | Suchi |
+| Class | v1 | v2 | v3 | v3 most often mistakes it for |
+|---|---|---|---|---|
+| Suchi | 95% | 99% | 100% | |
+| Mukula | 90% | 98% | 99% | Pataka |
+| Mushti | 42% | 87% | 97% | Tamrachuda |
+| Shikhara | 90% | 94% | 97% | Mrigashirsha |
+| Pataka | 83% | 94% | 97% | Tripataka |
+| Mrigashirsha | 88% | 93% | 92% | Tripataka |
+| Tamrachuda | 68% | 73% | 89% | Suchi |
+| Tripataka | 82% | 87% | 86% | Pataka |
+| none | 66% | 75% | 74% | Tripataka |
+| **All frames** | **78%** | **89%** | **92%** | |
 
 ![Confusion matrix for session C](confusion_matrix.png)
 
+### Notes from live testing (after v2)
+
+Playing it on the website showed problems the session C score didn't:
+
+- **Tripataka and Pataka get confused sometimes.** Tripataka is Pataka (an open palm, fingers together) with the ring finger bent. One finger is the only difference.
+- **Mushti works when the fist faces forward, but turning the closed fist around makes it read as Pataka.**
+- **Mukula isn't convincing yet, and it switches to other mudras as the hand moves around.** Mukula is a pinch with the whole hand, all five fingertips together, like the pinch in Bloom Tracker.
+
+The common thread is that all my recordings show the hand from roughly the front. Session C tests a new room, but not a turned hand.
+
 ### What changed between versions
 
-Version 2 uses the same data as version 1. Two changes made the difference:
+**v2: shape features and small changes.** Same data as v1.
+- **Shape features.** v1 only saw the coordinates of each point, so it had to work out for itself what "bent index finger" looks like. v2 is also given the angle of every finger joint and the distances between fingertips. These numbers stay the same when the hand turns, and they describe exactly what separates mudras like Mushti and Tamrachuda. Mushti went from 42% to 87%.
+- **Small changes (augmentation).** Each training hand is copied 4 times with small random changes: rotated by about 10°, stretched by about 5%, and nudged with a little noise. This teaches the model that small differences in angle and size don't change the mudra. The old model scored 93% between sessions A and B but only 78% on session C, so most of its mistakes came from the new setting, not from the mudras themselves.
 
-- **Shape features.** Version 1 only saw the coordinates of each point, so it had to work out for itself what "bent index finger" looks like. Version 2 is also given the angle of every finger joint and the distances between fingertips. These numbers stay the same when the hand turns, and they describe exactly what separates mudras like Mushti and Tamrachuda. Mushti went from 42% to 87%.
-- **Augmentation.** Each training hand is copied 4 times with small random changes: rotated by about 10°, stretched by about 5%, and nudged with a little noise. This teaches the model that small differences in angle and size don't change the mudra. That matters because the old model scored 93% between sessions A and B but only 78% on session C. Most of its mistakes came from the new setting, not from the mudras themselves.
+**v3: turning.** Also the same data. MediaPipe gives every point a depth (z), so a hand can be spun around in 3D. Each training hand gets 4 more copies turned around the vertical axis by a random amount, up to turning it right around so the back of the hand faces the camera, plus a small tilt. It's a stand-in for recording every mudra from every side.
 
-I tested these ideas against several others first, including the most literal version of "check for the right landmarks": compare each hand to one reference hand per mudra. That only got 57%. One reference can't capture how much a real hand varies, so it works better to give the model the angles and let it learn the rules.
+To measure this, I made a test set of session C hands turned the same way (they're simulated, so treat the numbers as a guide):
 
-**A note on honesty.** Comparing many options on session C and keeping the best one flatters the winner a little. So I also checked the top ideas by training on session A and testing on B, and the reverse, without touching C. The ranking held: 92.9% for the old model, 95.7% for the new one.
+| | Session C | Turned 40–70° | Turned around (150–180°) |
+|---|---|---|---|
+| v2 | 89% | 69% | 34% |
+| v3 | 92% | 93% | 92% |
 
-The earlier confusion matrices are saved as `confusion_matrix_v1.png` and `confusion_matrix_v2.png`.
+**Tried and left out:**
+- **MediaPipe's built-in gestures** (Closed_Fist, Open_Palm, Pointing_Up, Thumb_Up and so on, from its Gesture Recognizer) as extra information for the model. Accuracy dropped from 89% to 81%. MediaPipe calls my Mushti "Thumb_Up" 73% of the time (the thumb sits on top of the fist) and almost never "Closed_Fist". It sees Mukula, Tamrachuda and Mrigashirsha as "None". Its gestures are made for everyday hand signs, and they don't line up with mudras.
+- **A "bud" measure for Mukula:** how tightly the five fingertips gather, plus the thumb-to-index pinch distance from Bloom Tracker. No change (88.5% vs 88.8%). The fingertip distances already in the shape features carry the same information, and Mukula was already at 98% on session C. Its live problems came from turning, which v3 addresses.
+- **Template matching:** comparing each hand to one reference hand per mudra, the most literal version of "check for the right landmarks". Only 57%. One reference can't capture how much a real hand varies, so it works better to give the model the angles and let it learn the rules.
+
+**A note on honesty.** Comparing many options on session C and keeping the best one flatters the winner a little. So I also checked each version by training on session A and testing on B, and the reverse, without touching C:
+
+| | A → B | B → A |
+|---|---|---|
+| v1 | 92.5% | 93.3% |
+| v2 | 94.8% | 96.5% |
+| v3 | 94.2% | 97.9% |
+
+v3 is about level with v2 on front-facing hands and much better on turned ones.
+
+The confusion matrices from earlier versions are `confusion_matrix_v1.png` (before this README) and `confusion_matrix_v2.png` (v1 above).
 
 ### Predicted confusions vs. what happened
 
@@ -90,7 +120,7 @@ I wrote these down before training, then checked them against the version 1 conf
 | Tamrachuda vs Suchi | Both are a closed hand with the index finger standing out (straight in Suchi, bent in Tamrachuda). | ✅ Each is the other's most common mistake. |
 | Pataka vs none | An open hand with the fingers spread (`none`) vs. fingers held together (Pataka). | Close: `none` is mostly mistaken for Tripataka, Pataka's neighbor. |
 
-`train.py` compares four models (k-nearest neighbors, logistic regression, random forest and a small neural net) on three feature sets. Logistic regression and random forest tied at 89% with shape features and augmentation. I kept logistic regression because it's small enough to run in the browser.
+`train.py` compares four models (k-nearest neighbors, logistic regression, random forest and a small neural net) on four feature sets. With everything added, the small neural net scored 93.8%, logistic regression 92.2% and random forest 91.8%. I kept logistic regression because it's small and simple enough to run in the browser, and the gap is small.
 
 ## Design decisions
 
@@ -102,15 +132,15 @@ I wrote these down before training, then checked them against the version 1 conf
 
 **Train/test split by recording session, not by random frames.** Sessions A and B are for training. Session C, recorded in a different setting, is only for testing. Neighboring video frames are nearly identical, so a random split would give a falsely high score.
 
-**No rotation normalization.** Orientation is part of the mudra: Shikhara is a fist with the thumb pointing up, so a rotated Shikhara is no longer Shikhara. The coordinates keep that information; the angle features add a description of the shape that doesn't depend on it. Augmentation only rotates by small amounts (about 10°) so it doesn't erase orientation.
+**No rotation normalization.** Orientation is part of the mudra: Shikhara is a fist with the thumb pointing up, so a Shikhara rotated in the picture is no longer Shikhara. The coordinates keep that information; the angle features add a description of the shape that doesn't depend on it. Augmentation only rotates in the picture by small amounts (about 10°). Turning around the vertical axis is different: a turned Shikhara still has its thumb up.
 
-**Mirroring.** My training clips aren't mirrored, so MediaPipe reports my right hand as "Left" in them. Webcam frames can come out either way, so the website checks which hand MediaPipe sees over the last few frames and flips the points when needed. The model always gets a hand that looks like the training data.
+**Mirroring.** My training clips aren't mirrored, so MediaPipe reports my right hand as "Left" in them. Webcam frames can come out either way, so the website checks which hand MediaPipe sees in the first 30 confident frames and flips the points if needed. The model always gets a hand that looks like the training data. The decision is then locked for as long as the camera is on, because a camera's mirroring never changes. An earlier version kept voting on every frame, and a turned-around hand could make MediaPipe misread left and right, flip the points, and make every prediction wrong.
 
 **Running in the browser.** A `.joblib` model can't load in a browser, so `export_web.py` saves the weights to JSON and the website redoes the same maths in JavaScript (`docs/classifier.js` mirrors `features.py`). A check script confirms the JavaScript gives the same probabilities as Python.
 
 ## Next steps
 
-- **Better data.** Most of all for Tamrachuda and `none`: more angles, more in-between hands, and a session recorded on a laptop webcam in ordinary room light.
+- **Better data.** Most of all for `none` and Tripataka: more in-between hands, and real recordings of turned hands to check the simulated turning against. Also a session recorded on a laptop webcam in ordinary room light.
 - **MediaPipe's world landmarks.** 3D hand points in real-world size, which may be steadier across cameras. Needs `extract_landmarks.py` to be run again, but no new recording.
 - **Left hand** (version 2).
 - **Sound design.** Chords or samples per mudra, and continuous controls such as hand height or openness.

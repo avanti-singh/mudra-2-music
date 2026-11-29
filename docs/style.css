@@ -96,7 +96,7 @@ h1 {
 /* the camera stage sits where the mockup's photo was */
 .stage {
   position: relative;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: var(--camera-ratio, 4 / 3); /* the camera's own shape once it's on */
   background: #3a3330 radial-gradient(circle at 50% 40%, #6a5a52, #2e2724 75%);
   overflow: hidden;
   border-radius: 6px;
@@ -104,7 +104,7 @@ h1 {
 }
 .mirror { position: absolute; inset: 0; transform: scaleX(-1); }
 .mirror video, .mirror canvas {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
 }
 .stage[data-state="idle"] .mirror { visibility: hidden; }
 
@@ -351,7 +351,7 @@ h1 {
   .pill { padding: 12px 14px 14px; }
   .label { letter-spacing: 0.24em; }
   .hero { align-items: start; }
-  .stage { aspect-ratio: 4 / 5; }
+  .stage { aspect-ratio: var(--camera-ratio, 4 / 5); }
   .steps { grid-template-columns: 1fr; }
   .bars { width: calc(100% - 70px); }
 }

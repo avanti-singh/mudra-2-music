@@ -1,6 +1,6 @@
 import { features, predict } from "./classifier.js";
 import { MUDRAS, BY_ID } from "./mudras.js";
-import { handSVG, drawHand } from "./hand.js";
+import { handSVG } from "./hand.js";
 import { startSound, playNote, setMuted, isMuted } from "./sound.js";
 
 const MEDIAPIPE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3";
@@ -11,6 +11,10 @@ const MEDIAPIPE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3";
 const SMOOTHING = 0.35;   // weight of the newest frame in the moving average
 const HOLD_FRAMES = 4;    // frames in a row before a mudra counts
 const LOST_AFTER_MS = 400; // hand gone this long = reset
+const MIRROR_VOTE_FRAMES = 30; // frames used to decide the camera's mirroring
+
+// Skeleton colors, as in MediaPipe's own demos: blue for left, green for right
+const HAND_COLORS = { Left: "#4285f4", Right: "#34a853" };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -98,6 +102,8 @@ const video = $("video");
 const canvas = $("overlay");
 const ctx = canvas.getContext("2d");
 let landmarker = null;
+let drawing = null;          // MediaPipe's DrawingUtils
+let HAND_CONNECTIONS = null; // which points MediaPipe joins with lines
 
 $("start").addEventListener("click", async () => {
   $("start").disabled = true;
@@ -115,6 +121,7 @@ $("start").addEventListener("click", async () => {
     landmarker = lm;
     video.srcObject = stream;
     await video.play();
+    resetMirrorVote(); // a new camera may mirror differently
     $("stage").dataset.state = "live";
     requestAnimationFrame(loop);
   } catch (err) {
@@ -131,8 +138,10 @@ $("start").addEventListener("click", async () => {
 });
 
 async function loadLandmarker() {
-  const { FilesetResolver, HandLandmarker } = await import(`${MEDIAPIPE}/vision_bundle.mjs`);
+  const { FilesetResolver, HandLandmarker, DrawingUtils } = await import(`${MEDIAPIPE}/vision_bundle.mjs`);
   const files = await FilesetResolver.forVisionTasks(`${MEDIAPIPE}/wasm`);
+  drawing = new DrawingUtils(ctx);
+  HAND_CONNECTIONS = HandLandmarker.HAND_CONNECTIONS;
   const options = (delegate) => ({
     baseOptions: { modelAssetPath: "assets/hand_landmarker.task", delegate },
     runningMode: "VIDEO", // frames in order, so it can track between frames
@@ -152,7 +161,8 @@ let smoothed = null;     // moving average of the probabilities
 let candidate = null, candidateFrames = 0;
 let stable = null;       // the mudra currently accepted ("none" counts)
 let lastSeen = 0;
-let leftScore = null;    // running vote: does MediaPipe call this hand "Left"?
+let mirrorVotes = [];    // early frames: does MediaPipe call the hand "Right"?
+let mirrorLocked = null; // decided once per camera, then kept
 let lastNoteText = "Silent for now";
 
 function loop() {
@@ -166,7 +176,11 @@ function loop() {
 
 function onFrame(result) {
   const W = video.videoWidth, H = video.videoHeight;
-  if (canvas.width !== W) { canvas.width = W; canvas.height = H; }
+  if (canvas.width !== W || canvas.height !== H) {
+    canvas.width = W; canvas.height = H;
+    // show the whole camera frame, nothing cropped
+    $("stage").style.setProperty("--camera-ratio", `${W} / ${H}`);
+  }
   ctx.clearRect(0, 0, W, H);
   const now = performance.now();
 
@@ -181,17 +195,28 @@ function onFrame(result) {
   }
   lastSeen = now;
   const points = result.landmarks[0];
-  const hand = result.handedness[0][0].categoryName;
+  const { categoryName: hand, score: handScore } = result.handedness[0][0];
 
   // Mirroring: in the training clips Avanti's right hand is reported as
-  // "Left". If this hand comes out as "Right", flip it so it looks like the
-  // training data. A vote over recent frames stops one odd frame flipping it.
-  const isLeft = hand === "Left" ? 1 : 0;
-  leftScore = leftScore === null ? isLeft : leftScore * 0.85 + isLeft * 0.15;
+  // "Left". If the camera's frames make it come out as "Right", flip the
+  // points so they look like the training data. Whether a camera mirrors its
+  // frames never changes, so decide once from the first confident frames and
+  // keep it. (A running vote could flip mid-session when MediaPipe misreads a
+  // turned-around hand, and then every prediction goes wrong.)
+  if (mirrorLocked === null && handScore > 0.8) {
+    mirrorVotes.push(hand === "Right");
+    if (mirrorVotes.length >= MIRROR_VOTE_FRAMES) {
+      mirrorLocked = mirrorVotes.filter(Boolean).length > mirrorVotes.length / 2;
+    }
+  }
   const mode = $("mirror-mode").value;
-  const mirror = mode === "on" || (mode === "auto" && leftScore < 0.5);
+  const autoMirror = mirrorLocked ?? (mirrorVotes.filter(Boolean).length > mirrorVotes.length / 2);
+  const mirror = mode === "on" || (mode === "auto" && autoMirror);
 
-  drawHand(ctx, points, { mirror: false }); // the canvas is mirrored by CSS like the video
+  // MediaPipe names hands as if the picture were mirrored. With a frame that
+  // isn't (mirror = false), its "Left" is really your right hand.
+  const realHand = mirror ? hand : hand === "Left" ? "Right" : "Left";
+  drawSkeleton(points, realHand, handScore, W, H);
 
   const probs = predict(model, features(points, W, H, mirror));
   smoothed = smoothed
@@ -210,6 +235,41 @@ function onFrame(result) {
   }
   const settling = candidate && candidate !== "none" && candidate !== stable;
   setStatus(settling ? "Hold it…" : stable && stable !== "none" ? "" : "Listening…");
+}
+
+function resetMirrorVote() {
+  mirrorVotes = [];
+  mirrorLocked = null;
+}
+
+// MediaPipe's own skeleton style, plus a "Right 96%" label like its demos.
+// The canvas is flipped by CSS (like the video), so the label text is drawn
+// flipped back to stay readable.
+function drawSkeleton(points, realHand, score, W, H) {
+  const color = HAND_COLORS[realHand];
+  // sizes follow the hand (wrist to middle knuckle), so a far-away hand
+  // doesn't drown in dots
+  const handSize = Math.hypot((points[9].x - points[0].x) * W, (points[9].y - points[0].y) * H);
+  const unit = Math.min(W / 300, Math.max(1.2, handSize / 28));
+  drawing.drawConnectors(points, HAND_CONNECTIONS, { color, lineWidth: unit * 1.6 });
+  drawing.drawLandmarks(points, { color: "#ffffff", fillColor: color, lineWidth: unit * 0.7, radius: unit * 1.7 });
+
+  const x = Math.min(...points.map((p) => p.x)) * W;
+  const y = Math.max(0, Math.min(...points.map((p) => p.y)) * H - unit * 14);
+  const text = `${realHand} ${Math.round(score * 100)}%`;
+  ctx.save();
+  ctx.setTransform(-1, 0, 0, 1, W, 0); // undo the CSS flip for the text
+  ctx.font = `600 ${Math.round(unit * 7)}px "DM Sans", system-ui, sans-serif`;
+  const tx = W - x - ctx.measureText(text).width; // right edge of the hand on screen
+  const pad = unit * 3, h = unit * 10;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.fillRect(tx - pad * 2, y, ctx.measureText(text).width + pad * 3, h);
+  ctx.fillStyle = color;
+  ctx.fillRect(tx - pad * 2, y, unit * 1.5, h);
+  ctx.fillStyle = "#2b2522";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, tx - pad * 0.5 + unit, y + h / 2);
+  ctx.restore();
 }
 
 // A new mudra was accepted. "none" or null: keep the last sound and words.

@@ -6,7 +6,7 @@ dataset/
 *.zip
 
 # Raw landmark data from the clips (kept local for now)
-landmarks.csv
+landmarks*.csv
 
 # Python
 .venv/

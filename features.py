@@ -68,13 +68,35 @@ def features(P):
     return np.hstack([P.reshape(len(P), -1), shape_features(P)])
 
 
-def augment(P, y, copies=4, seed=0):
-    """Make extra training examples: slightly changed copies of each hand.
+def _rotation(angle_y, angle_x):
+    """3D rotation matrices: turn around the vertical axis (y), then tilt (x)."""
+    cy, sy, cx, sx = np.cos(angle_y), np.sin(angle_y), np.cos(angle_x), np.sin(angle_x)
+    R = np.zeros((len(angle_y), 3, 3))
+    # turn (around y)
+    Ry = np.zeros_like(R)
+    Ry[:, 0, 0], Ry[:, 0, 2], Ry[:, 1, 1], Ry[:, 2, 0], Ry[:, 2, 2] = cy, sy, 1, -sy, cy
+    # tilt (around x)
+    Rx = np.zeros_like(R)
+    Rx[:, 0, 0], Rx[:, 1, 1], Rx[:, 1, 2], Rx[:, 2, 1], Rx[:, 2, 2] = 1, cx, -sx, sx, cx
+    return Rx @ Ry
 
-    Each copy is rotated a little in the picture plane (about 10 degrees),
-    stretched a little (about 5%) and nudged by a little noise, then
-    normalized again. This teaches the model that small differences in angle
-    and size don't change the mudra. Only ever used on training data.
+
+def augment(P, y, copies=4, turns=4, seed=0):
+    """Make extra training examples: changed copies of each hand.
+
+    `copies` small changes: rotated a little in the picture plane (about 10
+    degrees), stretched a little (about 5%) and nudged by a little noise.
+    These teach the model that small differences in angle and size don't
+    change the mudra.
+
+    `turns` turned hands: the 3D hand is spun around the vertical axis by any
+    amount, up to turning it right around so the back of the hand faces the
+    camera, and tilted a little (about 15 degrees). MediaPipe gives every
+    point a depth (z), so this is a reasonable stand-in for recording the
+    mudras from every side. It is what lets a turned-around Mushti still read
+    as Mushti.
+
+    Only ever used on training data.
     """
     rng = np.random.default_rng(seed)
     out, labels = [P], [y]
@@ -87,5 +109,9 @@ def augment(P, y, copies=4, seed=0):
         Q = Q * rng.normal(1, 0.05, (len(P), 1, 3))            # stretch
         Q = Q + rng.normal(0, 0.02, P.shape)                   # jitter
         out.append(rescale(Q))
+        labels.append(y)
+    for _ in range(turns):
+        R = _rotation(rng.uniform(-np.pi, np.pi, len(P)), rng.normal(0, np.deg2rad(15), len(P)))
+        out.append(rescale(np.einsum("nij,nkj->nki", R, P)))
         labels.append(y)
     return np.concatenate(out), np.concatenate(labels)
