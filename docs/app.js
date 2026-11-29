@@ -1,6 +1,5 @@
 import { features, predict } from "./classifier.js";
 import { MUDRAS, BY_ID } from "./mudras.js";
-import { handSVG } from "./hand.js";
 import { startSound, playNote, setMuted, isMuted } from "./sound.js";
 
 const MEDIAPIPE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3";
@@ -31,7 +30,6 @@ let shown = 0;
 
 $("thumbs").innerHTML = MUDRAS.map((m, i) =>
   `<button type="button" data-i="${i}" aria-label="${esc(m.name)}"><img src="assets/mudras/${m.id}-thumb.jpg" alt="" width="144" height="144"></button>`).join("");
-$("intro-hand").innerHTML = handSVG(stats.pataka.hand, { label: "A drawing of the Pataka mudra" });
 
 function showMudra(i) {
   shown = (i + MUDRAS.length) % MUDRAS.length;
@@ -251,8 +249,9 @@ function drawSkeleton(points, realHand, score, W, H) {
   // doesn't drown in dots
   const handSize = Math.hypot((points[9].x - points[0].x) * W, (points[9].y - points[0].y) * H);
   const unit = Math.min(W / 300, Math.max(1.2, handSize / 28));
-  drawing.drawConnectors(points, HAND_CONNECTIONS, { color, lineWidth: unit * 1.6 });
-  drawing.drawLandmarks(points, { color: "#ffffff", fillColor: color, lineWidth: unit * 0.7, radius: unit * 1.7 });
+  // thin lines and small points, so the hand itself stays visible
+  drawing.drawConnectors(points, HAND_CONNECTIONS, { color, lineWidth: Math.max(1.5, unit * 0.5) });
+  drawing.drawLandmarks(points, { color: "#ffffff", fillColor: color, lineWidth: Math.max(1, unit * 0.3), radius: Math.max(2, unit * 0.75) });
 
   const x = Math.min(...points.map((p) => p.x)) * W;
   const y = Math.max(0, Math.min(...points.map((p) => p.y)) * H - unit * 14);
@@ -281,6 +280,7 @@ function setActive(id) {
   if (!m) return;
 
   $("mudra-name").textContent = m.name;
+  $("mudra-translation").textContent = m.translation;
   $("mudra-meaning").textContent = m.meaning;
   lastNoteText = `${m.swara} (${m.note.replace(/\d/, "")})`;
   $("mudra-audio").textContent = isMuted() ? "Muted" : lastNoteText;
