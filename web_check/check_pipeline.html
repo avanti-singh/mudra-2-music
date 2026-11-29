@@ -15,7 +15,7 @@
 -->
 <pre id="out">running…</pre>
 <script type="module">
-import { normalize, predict } from "../docs/classifier.js";
+import { features, predict } from "../docs/classifier.js";
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3";
 const { FilesetResolver, HandLandmarker } = await import(`${MP}/vision_bundle.mjs`);
 const files = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
@@ -48,7 +48,7 @@ for (const r of rows) {
   const pts = a.landmarks[0];
   const dist = Math.max(...pts.map((p, i) => Math.hypot(p.x - r.landmarks[i][0], p.y - r.landmarks[i][1])));
   maxDist = Math.max(maxDist, dist);
-  const js = top(predict(model, normalize(pts, img.width, img.height)));
+  const js = top(predict(model, features(pts, img.width, img.height)));
   const py = top(r.proba);
   sameTop += js === py;
   sameAsLabel += js === r.label;
@@ -58,7 +58,7 @@ for (const r of rows) {
     const hand = b.handedness[0][0].categoryName;
     flipHand += hand !== a.handedness[0][0].categoryName;
     // what app.js does: if the hand reads as "Right", mirror it back
-    const mirrored = top(predict(model, normalize(b.landmarks[0], img.width, img.height, hand === "Right")));
+    const mirrored = top(predict(model, features(b.landmarks[0], img.width, img.height, hand === "Right")));
     flipOk += mirrored === js;
     flipNote = `flip: ${hand}, mirrored back -> ${mirrored}`;
   }

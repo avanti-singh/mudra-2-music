@@ -1,4 +1,4 @@
-import { normalize, predict } from "./classifier.js";
+import { features, predict } from "./classifier.js";
 import { MUDRAS, BY_ID } from "./mudras.js";
 import { handSVG, drawHand } from "./hand.js";
 import { startSound, playNote, setMuted, isMuted } from "./sound.js";
@@ -193,7 +193,7 @@ function onFrame(result) {
 
   drawHand(ctx, points, { mirror: false }); // the canvas is mirrored by CSS like the video
 
-  const probs = predict(model, normalize(points, W, H, mirror));
+  const probs = predict(model, features(points, W, H, mirror));
   smoothed = smoothed
     ? smoothed.map((p, i) => p * (1 - SMOOTHING) + probs[i] * SMOOTHING)
     : probs;

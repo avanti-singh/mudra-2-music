@@ -5,6 +5,7 @@ import numpy as np
 import mediapipe as mp
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
+from features import normalize, features
 
 model = joblib.load("mudra_model.joblib")
 
@@ -15,12 +16,10 @@ options = vision.HandLandmarkerOptions(
 )
 detector = vision.HandLandmarker.create_from_options(options)
 
-def normalize(points, w, h):
-    # exactly the same 3 steps as train.py, or the model sees different numbers
-    P = np.array([[p.x * w, p.y * h, p.z * w] for p in points])
-    P -= P[0]
-    P /= np.linalg.norm(P[9, :2])
-    return P.reshape(1, -1)
+def to_features(points, w, h):
+    # exactly the same steps as train.py (features.py), or the model sees different numbers
+    P = np.array([[[p.x, p.y, p.z] for p in points]])
+    return features(normalize(P, w, h))
 
 cap = cv2.VideoCapture(1, cv2.CAP_AVFOUNDATION)
 start = time.time()
@@ -52,7 +51,7 @@ while True:
             x = p.x if flip_input else 1 - p.x
             cv2.circle(display, (int(x * w), int(p.y * h)), 5, green, -1)
 
-        probs = model.predict_proba(normalize(points, w, h))[0]
+        probs = model.predict_proba(to_features(points, w, h))[0]
         top3 = probs.argsort()[::-1][:3]
         for row, i in enumerate(top3):
             size = 1.4 if row == 0 else 0.9

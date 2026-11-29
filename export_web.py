@@ -3,6 +3,11 @@
 joblib can't be loaded in a browser, so we save the logistic regression's
 numbers to JSON and recompute softmax(W x + b) in JavaScript.
 
+The model is a pipeline: StandardScaler, then LogisticRegression. The scaler
+is just (x - mean) / scale, so we fold it into the weights before saving:
+    W (x - mean) / scale + b  =  (W / scale) x + (b - W (mean / scale))
+That way the browser only needs one multiply-and-add per number.
+
 Writes:
   docs/assets/model.json       weights, intercepts, class names
   docs/assets/mudras.json      average hand shape per mudra (for the drawings)
@@ -16,31 +21,31 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from features import normalize, features
+
 model = joblib.load("mudra_model.joblib")
 df = pd.read_csv("landmarks.csv")
 coord_cols = [f"{axis}{i}" for i in range(21) for axis in "xyz"]
 
-def normalize(df):
-    # identical to train.py
-    P = df[coord_cols].to_numpy(dtype=float).reshape(-1, 21, 3).copy()
-    P[:, :, 0] *= df["width"].to_numpy()[:, None]
-    P[:, :, 1] *= df["height"].to_numpy()[:, None]
-    P[:, :, 2] *= df["width"].to_numpy()[:, None]
-    P -= P[:, 0:1, :]
-    P /= np.linalg.norm(P[:, 9, :2], axis=1)[:, None, None]
-    return P.reshape(len(df), -1)
-
-X = normalize(df)
+# the same steps as train.py (see features.py)
+P = normalize(df[coord_cols].to_numpy(dtype=float).reshape(-1, 21, 3),
+              df["width"].to_numpy(), df["height"].to_numpy())
+X = features(P)                      # (frames, 93)
 y = df["label"].to_numpy()
 classes = [str(c) for c in model.classes_]
 
-# 1. Model weights. 4 decimals of precision is plenty and keeps the file small.
+# 1. Model weights, with the scaler folded in (see the top of this file).
+scaler = model.named_steps["standardscaler"]
+lr = model.named_steps["logisticregression"]
+coef = lr.coef_ / scaler.scale_
+intercept = lr.intercept_ - coef @ scaler.mean_
 os.makedirs("docs/assets", exist_ok=True)
 with open("docs/assets/model.json", "w") as f:
     json.dump({
         "classes": classes,
-        "coef": np.round(model.coef_, 6).tolist(),        # 9 x 63
-        "intercept": np.round(model.intercept_, 6).tolist(),  # 9
+        "features": X.shape[1],
+        "coef": np.round(coef, 7).tolist(),            # 9 x 93
+        "intercept": np.round(intercept, 7).tolist(),  # 9
     }, f)
 
 # 2. Per-mudra extras: average hand (training frames) and how the model does
@@ -49,7 +54,7 @@ test = (df["split"] == "test").to_numpy()
 pred = model.predict(X[test])
 mudras = {}
 for c in classes:
-    mean_hand = X[(y == c) & ~test].mean(axis=0).reshape(21, 3)[:, :2]  # x, y only
+    mean_hand = P[(y == c) & ~test].mean(axis=0)[:, :2]  # x, y only
     mask = y[test] == c
     acc = float((pred[mask] == c).mean()) if mask.any() else None
     wrong = pd.Series(pred[mask][pred[mask] != c]).value_counts()
