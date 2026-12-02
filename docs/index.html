@@ -55,23 +55,32 @@
     <svg class="ornament" aria-hidden="true"><use href="#paisley"/></svg>
 
     <div class="hero-text">
-      <h1>Mudra 2 Music</h1>
+      <div class="title-block">
+        <h1>Mudra <em>2</em> Music</h1>
+      </div>
 
-      <div class="pill pill-name" aria-live="polite">
-        <span class="label">Mudra name</span>
-        <span class="value placeholder" id="mudra-name">Waiting for a hand</span>
+      <!-- the live readout: what the hand is saying, and where it sits in the scale -->
+      <section class="readout" aria-live="polite" aria-label="Now playing">
+        <div class="readout-head">
+          <span class="label">Mudra</span>
+          <span class="readout-dot" aria-hidden="true"></span>
+        </div>
+        <p class="readout-name placeholder" id="mudra-name">Waiting for a hand</p>
         <em class="translation" id="mudra-translation"></em>
-      </div>
 
-      <div class="pill pill-meaning">
+        <div class="readout-rule" aria-hidden="true"></div>
+
         <span class="label">Meaning</span>
-        <p id="mudra-meaning">Hold up your right hand and make a Kathak mudra. When the instrument recognizes it, it plays a note.</p>
-      </div>
+        <p class="readout-meaning" id="mudra-meaning">Hold up your right hand and make a Kathak mudra. When the instrument recognizes it, it plays a note.</p>
 
-      <div class="pill pill-audio">
-        <span class="label">Audio</span>
-        <span class="value placeholder" id="mudra-audio">Silent for now</span>
-      </div>
+        <div class="readout-audio">
+          <div class="readout-head">
+            <span class="label">Audio</span>
+            <span class="readout-note" id="mudra-audio"></span>
+          </div>
+          <ol class="scale" id="scale" aria-label="The scale, one note per mudra. Click a note to hear it."></ol>
+        </div>
+      </section>
     </div>
 
     <div class="stage" id="stage" data-state="idle">

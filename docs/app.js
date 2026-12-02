@@ -71,6 +71,15 @@ $("carousel").addEventListener("keydown", (e) => {
   else return;
   e.preventDefault();
 });
+// the sargam strip in the hero: one note per mudra, Sa to the Sa above
+$("scale").innerHTML = MUDRAS.map((m, i) =>
+  `<li><button type="button" data-id="${esc(m.id)}" data-note="${esc(m.note)}" aria-label="Play ${esc(m.swara)}, ${esc(m.name)}"><span class="step" style="--i:${i}"></span>${esc(m.swara)}</button></li>`
+).join("");
+$("scale").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) playNote(b.dataset.note);
+});
+
 $("mudra-info").addEventListener("click", (e) => {
   const b = e.target.closest(".play");
   if (b) playNote(b.dataset.note);
@@ -161,7 +170,7 @@ let stable = null;       // the mudra currently accepted ("none" counts)
 let lastSeen = 0;
 let mirrorVotes = [];    // early frames: does MediaPipe call the hand "Right"?
 let mirrorLocked = null; // decided once per camera, then kept
-let lastNoteText = "Silent for now";
+let lastNoteText = ""; // nothing to show until the first note plays
 
 function loop() {
   if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
@@ -282,14 +291,14 @@ function setActive(id) {
   $("mudra-name").textContent = m.name;
   // the first mudra replaces the grey placeholders with solid text
   $("mudra-name").classList.remove("placeholder");
-  $("mudra-audio").classList.remove("placeholder");
   $("mudra-translation").textContent = m.translation;
   $("mudra-meaning").textContent = m.meaning;
   lastNoteText = `${m.swara} (${m.note.replace(/\d/, "")})`;
   $("mudra-audio").textContent = isMuted() ? "Muted" : lastNoteText;
+  for (const b of $("scale").querySelectorAll("button")) b.classList.toggle("on", b.dataset.id === m.id);
   playNote(m.note);
   if (!reducedMotion) {
-    for (const el of document.querySelectorAll(".pill")) {
+    for (const el of document.querySelectorAll(".readout")) {
       el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse");
     }
   }
